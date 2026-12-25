@@ -68,7 +68,7 @@ function noiseTex(size,scale,fn){const c=document.createElement('canvas');c.widt
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
-renderer.setSize(W,H); renderer.setPixelRatio(1);
+const PR = +(new URLSearchParams(location.search).get('q') || 1); renderer.setPixelRatio(PR); renderer.setSize(W,H);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14181a); scene.fog = new THREE.Fog(0x14181a, 26, 48);
@@ -164,7 +164,7 @@ for(let i=0;i<90;i++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:pu
   sp.userData={src:smokeSrc[i%3],ph:R(),sp:.25+R()*.2,dx:(R()-.5)*.4}; scene.add(sp); puffs.push(sp)}
 
 // ---------- post: LAYER 9 miniature DOF + LAYER 10 bloom & colour grade ----------
-const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera));
+const composer = new EffectComposer(renderer); composer.setPixelRatio(PR); composer.addPass(new RenderPass(scene,camera));
 const bokeh = new BokehPass(scene,camera,{focus:20,aperture:0.0,maxblur:.014}); composer.addPass(bokeh);
 const bloom = new UnrealBloomPass(new THREE.Vector2(W/2,H/2),0,.5,.9); composer.addPass(bloom);
 const grade = new ShaderPass({uniforms:{tDiffuse:{value:null},k:{value:0},vig:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',

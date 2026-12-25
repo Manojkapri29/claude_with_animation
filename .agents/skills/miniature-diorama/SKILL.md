@@ -49,7 +49,8 @@ Working template: `reel_styles/diorama/diorama.html` (देवभूमि क�
 
 ## Speed (be honest with the user)
 - Cloud container (2 CPU, no GPU, SwiftShader): about **5 s per frame** at 1080×1920. A 30 s reel ≈ 75 min, so a 10-min video is not practical there.
-- On the user's Mac (Apple GPU), the same page renders in about 0.1–0.3 s per frame. Render long videos there: `node render.mjs ... ` after `npm i playwright three` (remove the swiftshader flags).
+- Use `--q 0.667` (3D at 720p, text stays 1080p): about **2 s per frame** in the cloud, so a 22 s reel ≈ 20 min.
+- On the user's Mac (Apple GPU), the same page renders in about 0.1–0.3 s per frame. Render long videos there: `npm i playwright three` then the same command.
 
 ## Do not
 - No copyrighted characters or logos. Gods and historical figures are tiny, respectful figurines, never caricatures.

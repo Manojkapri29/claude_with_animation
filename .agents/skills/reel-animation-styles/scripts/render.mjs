@@ -13,8 +13,8 @@ const FPS = +opt('--fps', 30), preview = opt('--preview', null), audio = opt('--
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
-page.on('console', m => m.type() === 'error' && console.error('[page]', m.text()));
-await page.goto(pathToFileURL(path.resolve(html)).href);
+page.on('console', m => m.type() === 'error' && console.error('[page]', m.text())); page.on('pageerror', e => console.error('[pageerror]', e.message));
+await page.goto(pathToFileURL(path.resolve(html)).href + (opt('--q', null) ? '?q=' + opt('--q') : ''));
 await page.waitForFunction(() => window.ready === true && typeof window.renderAt === 'function', null, { timeout: 60000 });
 await page.evaluate(() => document.fonts.ready);
 const DURATION = await page.evaluate(() => window.DURATION);
