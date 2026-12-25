@@ -3,6 +3,8 @@
 This repo turns a narration audio into a 2D animated video (plus Reels, quiz Shorts, thumbnails) with code only.
 When the user asks for a video, follow `.claude/skills/animated-history-video/SKILL.md`.
 
+Default visual style (from Dec 2026): **miniature diorama** — follow `.claude/skills/miniature-diorama/SKILL.md`; template `reel_styles/diorama/diorama.html`.
+
 House rules:
 - Talk to the user in Hinglish if they write Hinglish.
 - Never commit audio, voice references, API keys or rendered videos (see .gitignore).

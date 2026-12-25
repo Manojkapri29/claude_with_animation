@@ -21,6 +21,16 @@ Skill har project mein chahiye to folder global jagah copy kar do:
 
 ---
 
+## ⭐ Default style: Miniature Diorama (tilt-shift 3D)
+
+```
+miniature-diorama skill use karo (template: reel_styles/diorama/diorama.html).
+Topic: <topic>. Lambai: <sec>. Is kahani ke liye 3–5 diorama scenes banao (mandir/gaon/qila/nadi),
+har scene 6–12 sec, high-angle slow orbit, shallow focus, lakdi ka plinth, teal-amber grade.
+Hindi cards (frosted glass) aur laal-ghere wale notes lagao. Pehle scene plan dikhao,
+phir --preview 1,5,10 stills, phir render. Mac par render karna (GPU se tez).
+```
+
 ## 1) Kisi bhi style mein reel: master prompt
 
 ```

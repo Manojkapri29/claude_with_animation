@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8">
+<!-- MINIATURE DIORAMA (tilt-shift) style — कथा और रहस्य.
+     10 layers: procedural noise · softbox key light · bump mapping · instance scattering · roughness variation ·
+     water refraction · practical lights · volumetric steam · miniature depth of field · bloom + colour grade.
+     Deterministic: window.renderAt(t) draws the frame for time t. Render with ../../.agents/skills/reel-animation-styles/scripts/render.mjs -->
+<script type="importmap">{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>
+@font-face{font-family:Rozha;src:url(../../fonts/RozhaOne-Regular.ttf)}
+@font-face{font-family:Yatra;src:url(../../fonts/YatraOne-Regular.ttf)}
+@font-face{font-family:Noto;src:url(../../fonts/NotoSansDevanagari.ttf)}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#ui{position:absolute;inset:0;pointer-events:none;font-family:Noto}
+.card{position:absolute;left:300px;top:170px;width:700px;padding:34px 40px 30px;border-radius:30px;
+  background:rgba(14,12,10,.62);backdrop-filter:blur(14px);color:#fff;opacity:0;transform:translateY(20px)}
+.card .n{font:600 30px Noto;color:#c9b89a;letter-spacing:4px}
+.card .t1{font:88px/1.05 Rozha}
+.card .t2{font:italic 78px/1.1 Yatra;color:#f2c14e}
+.card .p{font:28px Noto;color:#ddd;margin-top:14px}
+.card .bar{height:5px;margin-top:22px;background:rgba(255,255,255,.18);border-radius:3px}
+.card .bar i{display:block;height:100%;background:#f2c14e;border-radius:3px}
+#hook{position:absolute;top:230px;left:0;right:0;text-align:center}
+#hook .a{display:inline-block;font:110px Rozha;color:#fff;padding:10px 46px;border-radius:30px;background:rgba(10,8,6,.55)}
+#hook .b{display:inline-block;margin-top:24px;font:italic 66px Yatra;color:#f2c14e;padding:8px 40px;border-radius:60px;background:rgba(10,8,6,.55)}
+#brand{position:absolute;top:70px;width:100%;text-align:center;font:44px Yatra;color:#f2c14e;text-shadow:0 2px 10px #000}
+#note{position:absolute;font:52px Yatra;color:#fff;text-shadow:0 2px 12px #000;opacity:0}
+#cta{position:absolute;bottom:420px;width:100%;text-align:center;opacity:0}
+#cta span{font:96px Rozha;color:#fff;padding:12px 50px;border-radius:30px;background:rgba(10,8,6,.6)}
+#cta b{color:#f2c14e;font-family:Yatra}
+svg{position:absolute;inset:0}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div id="brand">कथा और रहस्य</div>
+  <div id="hook"><div class="a">देवभूमि का गाँव</div><br><div class="b">जो खिलौने जैसा दिखता है</div></div>
+  <div class="card" id="card"><div class="n" id="cn">01 / 10</div><div class="t1" id="ct1"></div><div class="t2" id="ct2"></div><div class="p" id="cp"></div><div class="bar"><i id="cb"></i></div></div>
+  <svg width="1080" height="1920"><circle id="ring" cx="0" cy="0" r="70" fill="none" stroke="#e0312b" stroke-width="7" opacity="0"/></svg>
+  <div id="note"></div>
+  <div id="cta"><span>पूरी कथा <b>चैनल पर</b> 👆</span></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const W = 1080, H = 1920, DURATION = 22; window.DURATION = DURATION;
+// ---------- seeded helpers ----------
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = rng(11);
+const P = new Uint8Array(512); { const p=[...Array(256).keys()]; for(let i=255;i>0;i--){const j=Math.floor(R()*(i+1));[p[i],p[j]]=[p[j],p[i]]} for(let i=0;i<512;i++)P[i]=p[i&255]; }
+const fade=t=>t*t*t*(t*(t*6-15)+10), lerp=(a,b,t)=>a+(b-a)*t;
+function grad(h,x,y){const u=h&1?x:-x,v=h&2?y:-y;return u+v}
+function noise(x,y){const X=Math.floor(x)&255,Y=Math.floor(y)&255;x-=Math.floor(x);y-=Math.floor(y);const u=fade(x),v=fade(y);
+  return lerp(lerp(grad(P[P[X]+Y],x,y),grad(P[P[X+1]+Y],x-1,y),u),lerp(grad(P[P[X]+Y+1],x,y-1),grad(P[P[X+1]+Y+1],x-1,y-1),u),v)}
+const fbm=(x,y,o=5)=>{let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*noise(x*f,y*f);a*=.5;f*=2}return s};
+const ease=x=>x<=0?0:x>=1?1:x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+function noiseTex(size,scale,fn){const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d'),d=g.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const v=fn(x/size*scale,y/size*scale);const i=(y*size+x)*4;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
+  g.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(W,H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14181a); scene.fog = new THREE.Fog(0x14181a, 26, 48);
+const camera = new THREE.PerspectiveCamera(32, W/H, .1, 100);
+RectAreaLightUniformsLib.init();
+
+// LAYER 2 — softbox key light (big soft area light + shadow-casting sun) — gated by `L`
+const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x3a2e22, .55); scene.add(hemi);
+const key = new THREE.DirectionalLight(0xfff0d8, 2.2); key.position.set(6,10,4); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048); key.shadow.radius = 6; Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9}); scene.add(key);
+const soft = new THREE.RectAreaLight(0xffe6c4, 0, 8, 8); soft.position.set(-6,7,6); soft.lookAt(0,0,0); scene.add(soft);
+
+// LAYER 1 — procedural noise terrain (vertex colours from height)
+const TER = new THREE.PlaneGeometry(16,22,180,240); TER.rotateX(-Math.PI/2);
+const pos = TER.attributes.position, cols = [];
+const hAt=(x,z)=>{let h=fbm(x*.18+3,z*.18+7)*2.2; const river=Math.exp(-Math.pow((x-1.8+Math.sin(z*.35)*1.3),2)/1.6); h-=river*1.1; const plateau=Math.exp(-((x+1.2)**2+(z+.5)**2)/9); h=lerp(h,.55,plateau*.85); h+=Math.max(0,-z-4)*.55; return h};
+for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=hAt(x,z);pos.setY(i,h);
+  const c=new THREE.Color(); if(h<-.35)c.setRGB(.34,.3,.24); else if(h>2.6)c.setRGB(.86,.88,.9); else c.setRGB(.24+fbm(x,z)*.1,.36+fbm(x+9,z)*.12,.16); cols.push(c.r,c.g,c.b)}
+TER.setAttribute('color',new THREE.Float32BufferAttribute(cols,3)); TER.computeVertexNormals();
+const flatMat = new THREE.MeshStandardMaterial({color:0x6d7a5a,roughness:1});
+const terMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95});
+const terrain = new THREE.Mesh(TER, flatMat); terrain.receiveShadow = true; scene.add(terrain);
+const flatGeo = new THREE.PlaneGeometry(16,22).rotateX(-Math.PI/2);
+// diorama plinth (sells the miniature): carved wooden base under the terrain
+const plinth = new THREE.Mesh(new THREE.BoxGeometry(16.3,1.6,22.3), new THREE.MeshStandardMaterial({color:0x3b2416,roughness:.6}));
+plinth.position.y=-1.45; plinth.receiveShadow=true; scene.add(plinth);
+const trim = new THREE.Mesh(new THREE.BoxGeometry(16.6,.18,22.6), new THREE.MeshStandardMaterial({color:0xb8862f,metalness:.7,roughness:.35})); trim.position.y=-.62; scene.add(trim);
+
+// LAYER 3 — bump mapping on stones / LAYER 5 — roughness variation map
+const bumpT = noiseTex(256,24,(x,y)=>128+fbm(x,y,4)*200);
+const roughT = noiseTex(256,6,(x,y)=>110+fbm(x+40,y,3)*240);
+const stoneMat = new THREE.MeshStandardMaterial({color:0x8f877c,roughness:.9});
+const stones = new THREE.Group(); scene.add(stones);
+for(let i=0;i<46;i++){const g=new THREE.DodecahedronGeometry(.18+R()*.35,1); g.scale(1,.45+R()*.3,1+R()*.4);
+  const z=-6+R()*14, x=1.8-Math.sin(z*.35)*1.3+(R()-.5)*2.6; const m=new THREE.Mesh(g,stoneMat); m.position.set(x,hAt(x,z)+.05,z); m.rotation.y=R()*6; m.castShadow=m.receiveShadow=true; stones.add(m)}
+
+// LAYER 6 — water refraction (transmission) along the river bed
+const waterMat0 = new THREE.MeshStandardMaterial({color:0x4f7f8f,roughness:.3,transparent:true,opacity:.75});
+const water = new THREE.Mesh(new THREE.PlaneGeometry(16,22,1,1).rotateX(-Math.PI/2),
+  waterMat0);
+water.position.y = -.42; scene.add(water);
+const glassWater = new THREE.MeshPhysicalMaterial({color:0x6fb7c4,transmission:.75,thickness:.6,roughness:.08,ior:1.33,transparent:true});
+
+// temple + houses (simple kit-bash: stone base, slate roofs, wooden balconies)
+const wall = new THREE.MeshStandardMaterial({color:0xd8cfc0,roughness:.85});
+const wood = new THREE.MeshStandardMaterial({color:0x6b4128,roughness:.8});
+const slate = new THREE.MeshStandardMaterial({color:0x5d5a57,roughness:.75});
+const gold = new THREE.MeshStandardMaterial({color:0xd8a83c,metalness:.9,roughness:.35});
+const glow = new THREE.MeshStandardMaterial({color:0x221100,emissive:0xffb347,emissiveIntensity:0});
+const town = new THREE.Group(); scene.add(town);
+function box(w,h,d,m,x,y,z,ry=0){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.rotation.y=ry;b.castShadow=b.receiveShadow=true;town.add(b);return b}
+function house(x,z,ry,s=1){const y=hAt(x,z);const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;g.scale.setScalar(s);town.add(g);
+  const add=(geo,m,px,py,pz)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;g.add(o);return o};
+  add(new THREE.BoxGeometry(1.3,.9,1),wall,0,.45,0); add(new THREE.BoxGeometry(1.32,.1,1.02),wood,0,.92,0);
+  const roof=add(new THREE.ConeGeometry(1.05,.55,4),slate,0,1.24,0); roof.rotation.y=Math.PI/4; roof.scale.z=.82;
+  for(const dx of [-.35,.35]) add(new THREE.PlaneGeometry(.2,.26),glow,dx,.5,.505);
+  return g}
+// temple (shikhara)
+const T = new THREE.Group(); T.position.set(-1.2,hAt(-1.2,-.5),-.5); town.add(T);
+{const add=(geo,m,px,py,pz)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;T.add(o);return o};
+ add(new THREE.BoxGeometry(2.2,.3,2.2),stoneMat,0,.15,0); add(new THREE.BoxGeometry(1.5,1.1,1.5),wall,0,.85,0);
+ for(let i=0;i<6;i++){add(new THREE.CylinderGeometry(.62-i*.09,.7-i*.09,.38,8),wall,0,1.55+i*.36,0)}
+ add(new THREE.SphereGeometry(.16,16,12),gold,0,3.85,0); add(new THREE.ConeGeometry(.06,.35,8),gold,0,4.1,0);
+ add(new THREE.PlaneGeometry(.5,.7),glow,0,.65,.755);
+ const flag=add(new THREE.PlaneGeometry(.5,.28),new THREE.MeshStandardMaterial({color:0xe2541b,side:THREE.DoubleSide,roughness:.8}),.28,4.3,0); flag.name='flag'}
+house(1.0,-2.2,.3,.9); house(-3.4,-2.6,-.4,.85); house(-3.6,1.6,.5,.9); house(-2.3,2.7,-.2,.8); house(-1.6,3.6,.2,.75); house(-4.2,-5,.1,.8);
+// lamp posts (LAYER 7 — practical lights)
+const lamps=[]; for(const [x,z] of [[.2,.9],[-2.6,.8],[-.6,2.2],[.4,-1.2]]){const y=hAt(x,z); box(.05,.6,.05,wood,x,y+.3,z); const bulb=new THREE.Mesh(new THREE.SphereGeometry(.07,12,8),glow); bulb.position.set(x,y+.64,z); town.add(bulb);
+  const pl=new THREE.PointLight(0xffa64a,0,3.2,2); pl.position.copy(bulb.position); scene.add(pl); lamps.push(pl)}
+const windowLights=[]; for(const p of [[-1.2,.9,.4],[1.0,.6,-1.6],[-3.5,.6,1.9]]){const pl=new THREE.PointLight(0xffb15c,0,2.6,2);pl.position.set(p[0],hAt(p[0],p[2])+p[1],p[2]);scene.add(pl);windowLights.push(pl)}
+
+// deodar trees
+const leaf = new THREE.MeshStandardMaterial({color:0x2f4a2a,roughness:.9});
+const treeGeo = mergeGeometries([new THREE.ConeGeometry(.42,.7,7).translate(0,.9,0),new THREE.ConeGeometry(.34,.6,7).translate(0,1.3,0),new THREE.ConeGeometry(.24,.5,7).translate(0,1.65,0)]);
+const trunkGeo = new THREE.CylinderGeometry(.05,.07,.7,6).translate(0,.35,0);
+const NT=110, trees=new THREE.InstancedMesh(treeGeo,leaf,NT), trunks=new THREE.InstancedMesh(trunkGeo,wood,NT);
+trees.castShadow=true; const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),V=new THREE.Vector3();
+for(let i=0,k=0;k<NT&&i<2000;i++){const x=(R()-.5)*15,z=(R()-.5)*20; if(Math.hypot(x+1.2,z+.5)<2.6||Math.abs(x-1.8+Math.sin(z*.35)*1.3)<1.1) continue;
+  const s=.55+R()*.6; V.set(x,hAt(x,z),z); S.set(s,s,s); Q.setFromAxisAngle(new THREE.Vector3(0,1,0),R()*6); M.compose(V,Q,S); trees.setMatrixAt(k,M); trunks.setMatrixAt(k,M); k++}
+scene.add(trees,trunks);
+
+// LAYER 4 — instance scattering: 26,000 moss/grass clumps grown on the terrain
+const NM=26000, moss=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045,0), new THREE.MeshStandardMaterial({color:0x5f7d3a,roughness:1}), NM);
+const mc=new THREE.Color(); let km=0;
+for(let i=0;i<NM*3&&km<NM;i++){const x=(R()-.5)*15,z=(R()-.5)*20,h=hAt(x,z); if(h<-.3||h>2.4) continue; if(Math.hypot(x+1.2,z+.5)<1.6) continue;
+  const s=.6+R()*1.6; V.set(x,h+.01,z); S.set(s,s*.7,s); Q.identity(); M.compose(V,Q,S); moss.setMatrixAt(km,M); mc.setHSL(.24+R()*.06,.45,.22+R()*.14); moss.setColorAt(km,mc); km++}
+moss.count=0; moss.receiveShadow=true; scene.add(moss);
+
+// LAYER 8 — volumetric steam / incense smoke (soft sprites)
+const puffT=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+const puffs=[]; const smokeSrc=[[-1.2,1.0,-.5],[1.0,1.2,-2.2],[-3.6,1.2,1.6]];
+for(let i=0;i<90;i++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:puffT,transparent:true,depthWrite:false,opacity:0,color:0xe8e4dc}));
+  sp.userData={src:smokeSrc[i%3],ph:R(),sp:.25+R()*.2,dx:(R()-.5)*.4}; scene.add(sp); puffs.push(sp)}
+
+// ---------- post: LAYER 9 miniature DOF + LAYER 10 bloom & colour grade ----------
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera));
+const bokeh = new BokehPass(scene,camera,{focus:20,aperture:0.0,maxblur:.014}); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W/2,H/2),0,.5,.9); composer.addPass(bloom);
+const grade = new ShaderPass({uniforms:{tDiffuse:{value:null},k:{value:0},vig:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float k,vig;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);
+    float l=dot(c.rgb,vec3(.299,.587,.114)); vec3 g=mix(vec3(.02,.09,.11),vec3(1.06,.93,.78),smoothstep(0.,1.,l)); c.rgb=mix(c.rgb,c.rgb*g*1.35,k);
+    c.rgb=mix(c.rgb,c.rgb*1.08+.02,k); float d=distance(vUv,vec2(.5,.48)); c.rgb*=mix(1.,smoothstep(.85,.25,d),vig); gl_FragColor=c;}`});
+composer.addPass(grade); composer.addPass(new OutputPass());
+
+// ---------- timeline ----------
+const LAYERS=[ // [start, n, title1, title2, param, note, notePos]
+ [2.6,'01','प्रोसीजरल','धरती','Noise · 5 octaves','पहाड़ गिने नहीं, उगाए गए',[600,1180]],
+ [4.4,'02','सॉफ्टबॉक्स','की लाइट','Area light · एक तरफ़',null],
+ [6.0,'03','बम्प','मैपिंग','Noise → Bump → Normal','पत्थर पर खाल',[650,1560]],
+ [7.6,'04','इंस्टेंस','स्कैटरिंग','26,000 काई के गुच्छे','उगाई गई, रंगी नहीं',[380,1500]],
+ [9.2,'05','रफ़नेस','वेरिएशन','Roughness 0.36 → 0.98',null],
+ [10.8,'06','पानी का','अपवर्तन','IOR 1.33 · Transmission','नदी में झाँकती तली',[640,1400]],
+ [12.4,'07','प्रैक्टिकल','लाइट्स','खिड़की + दीये',null],
+ [14.0,'08','मंदिर का','धुआँ','Principled volume',null],
+ [15.6,'09','मिनिएचर','डेप्थ ऑफ़ फ़ील्ड','Aperture f/0.22','खिलौने जैसा भ्रम',[560,1300]],
+ [17.2,'10','ब्लूम +','कलर ग्रेड','Teal shadows · amber lights',null]];
+const on=(t,s,d=.6)=>ease((t-s)/d);
+const card=document.getElementById('card'), note=document.getElementById('note'), ring=document.getElementById('ring');
+let mossShown=-1;
+window.renderAt = async (t) => {
+  const L=i=>on(t,LAYERS[i][0]);                         // layer i amount 0..1
+  // terrain: flat → procedural
+  terrain.geometry = L(0)>0 ? TER : flatGeo; terrain.material = L(0)>.5 ? terMat : flatMat; terrain.scale.y = L(0)>0 ? .2+.8*L(0) : 1;
+  soft.intensity = 6*L(1); key.intensity = .9+1.6*L(1); hemi.intensity = .9-.35*L(1);
+  const bOn=L(2)>0; if(!!stoneMat.bumpMap!==bOn){stoneMat.bumpMap=bOn?bumpT:null; stoneMat.needsUpdate=true} stoneMat.bumpScale = 3*L(2);
+  const mc2=Math.floor(NM*L(3)); if(mc2!==mossShown){moss.count=mc2; mossShown=mc2}
+  const rOn=L(4)>0; if(!!wall.roughnessMap!==rOn){wall.roughnessMap=slate.roughnessMap=rOn?roughT:null; wall.needsUpdate=slate.needsUpdate=true} slate.roughness = .75-.35*L(4);
+  water.material = L(5)>.5 ? glassWater : waterMat0; water.position.y = -.42 + Math.sin(t*1.3)*.01;
+  const pl=L(6); glow.emissiveIntensity = 3.2*pl; lamps.forEach((p,i)=>p.intensity=6*pl*(1+.12*Math.sin(t*9+i*2))); windowLights.forEach(p=>p.intensity=4*pl);
+  const sm=L(7); puffs.forEach(p=>{const u=(t*p.userData.sp+p.userData.ph)%1,[sx,sy,sz]=p.userData.src; p.position.set(sx+p.userData.dx*u*3+Math.sin(t+u*6)*.15,hAt(sx,sz)+sy+u*3.2,sz); p.scale.setScalar(.18+u*.75); p.material.opacity=sm*.32*Math.sin(Math.PI*u)});
+  bokeh.uniforms.aperture.value = .004*L(8); bloom.strength = .45*L(9); grade.uniforms.k.value = L(9); grade.uniforms.vig.value = .5*L(9);
+  renderer.toneMappingExposure = 1 - .3*L(9) + .1*L(6);
+  T.getObjectByName('flag').rotation.y = Math.sin(t*3)*.35;
+  // camera: slow orbit + push in (miniature: high angle, long lens)
+  const a = -.35 + t*.03, r = 27 - 6*ease(t/DURATION), cy = 17 - 4.5*ease(t/DURATION);
+  camera.position.set(Math.sin(a)*r, cy, Math.cos(a)*r); camera.lookAt(-.9, .2, .6);
+  bokeh.uniforms.focus.value = camera.position.distanceTo(new THREE.Vector3(-1.2,1.2,-.5));
+  composer.render();
+  // ---- UI ----
+  const hook = t<2.2 ? 1 : 1-on(t,2.2,.4); document.getElementById('hook').style.opacity = hook;
+  let cur=-1; LAYERS.forEach((l,i)=>{ if(t>=l[0]) cur=i }); if(t>18.9) cur=-1;
+  if(cur>=0){ const l=LAYERS[cur], k=on(t,l[0],.35); card.style.opacity=k; card.style.transform=`translateY(${20-20*k}px)`;
+    document.getElementById('cn').textContent=`${l[1]} / 10`; document.getElementById('ct1').textContent=l[2]; document.getElementById('ct2').textContent=l[3];
+    document.getElementById('cp').textContent=l[4]; document.getElementById('cb').style.width=`${((t-l[0])/1.6)*100}%`;
+    if(l[5]){ const kk=on(t,l[0]+.5,.4); note.style.opacity=kk; note.textContent='↖ '+l[5]; note.style.left=l[6][0]+'px'; note.style.top=l[6][1]+'px';
+      ring.setAttribute('cx',l[6][0]-60); ring.setAttribute('cy',l[6][1]-90); ring.setAttribute('opacity',kk); ring.setAttribute('stroke-dasharray',`${440*kk} 440`) }
+    else { note.style.opacity=0; ring.setAttribute('opacity',0) } }
+  else { card.style.opacity = t>18.9 ? 1-on(t,18.9,.4) : 0; note.style.opacity=0; ring.setAttribute('opacity',0) }
+  document.getElementById('cta').style.opacity = on(t,19.6,.5);
+};
+await document.fonts.load('40px Rozha'); await document.fonts.load('40px Yatra'); await document.fonts.load('30px Noto');
+window.ready = true;
+</script></body></html>
